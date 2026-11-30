@@ -1,0 +1,227 @@
+Для Python есть несколько вариантов преобразования Textile → Markdown. Однако для Redmine важно разделять конвертацию самой разметки и обработку специфического синтаксиса Redmine.
+
+В отличие от Reformat, Python-решения преимущественно представляют собой библиотеки, на основе которых потребуется написать собственный скрипт миграции.
+
+### 1\. Python + Reformat Microservice
+
+Наиболее интересный вариант именно для Redmine.
+
+[GitHub — Redmine Reformat](https://github.com/orchitech/redmine_reformat?utm_source=chatgpt.com)
+
+У Reformat предусмотрена возможность запуска конвертера в виде микросервиса, к которому можно обращаться через HTTP. GitHub
+
+В таком случае Python отвечает за получение и сохранение данных, а Reformat — непосредственно за преобразование разметки.
+
+MySQL — восстановленный дамп
+
+Python — получение текстовых полей
+
+Reformat Microservice
+
+HTTP → конвертация → CommonMark
+
+Python — проверка и сохранение
+
+База с преобразованными данными
+
+Преимущества:
+
+* Используется специализированный конвертер Redmine.
+
+* Python контролирует процесс миграции.
+
+* Можно самостоятельно выбирать таблицы и поля.
+
+* Можно сохранять оригинальный и преобразованный текст для сравнения.
+
+* Не требуется запускать массовую Rake-задачу над всей базой.
+
+Недостатки: конвертер остаётся написанным на Ruby, необходимо развернуть его окружение и проверить поддержку целевого формата.
+
+### 2\. Pypandoc
+
+[GitHub](https://github.com/JessicaTegner/pypandoc?utm_source=chatgpt.com) · [PyPI](https://pypi.org/project/pypandoc/?utm_source=chatgpt.com)
+
+Python-обёртка над Pandoc. Поддерживает прямую конвертацию Textile → GFM.
+
+Установка:
+
+```bash
+pip install pypandoc_binary
+```
+
+Пример:
+
+```python
+import pypandoc
+
+markdown = pypandoc.convert_text(
+    textile_text,
+    to="gfm",
+    format="textile",
+    extra_args=["--wrap=none"]
+)
+```
+
+Преимущества: прямое преобразование, поддержка множества конструкций, отсутствие зависимости от версии Redmine.
+
+Недостатки: не учитывает особенности Redmine. Необходимо самостоятельно реализовать предварительную и последующую обработку текста.
+
+Фактически можно изучить алгоритмы Reformat и перенести необходимую логику на Python.
+
+### 3\. Textile + Markdownify
+
+[Textile — GitHub](https://github.com/textile/python-textile?utm_source=chatgpt.com) · [Markdownify — GitHub](https://github.com/matthewwithanm/python-markdownify?utm_source=chatgpt.com)
+
+Вариант полностью на Python, без Pandoc и Ruby.
+
+Преобразование происходит через промежуточный HTML.
+
+Textile
+
+HTML
+
+Markdown
+
+python-textile → markdownify
+
+Установка:
+
+```bash
+pip install textile markdownify
+```
+
+Пример:
+
+```python
+import textile
+from markdownify import markdownify
+
+html = textile.textile(textile_text)
+
+markdown = markdownify(
+    html,
+    heading_style="ATX",
+    bullets="-"
+)
+```
+
+Преимущества: полностью Python, можно переопределять обработчики отдельных HTML-тегов, удобно адаптировать под собственные требования.
+
+Недостатки: два этапа преобразования, риск потери специфических конструкций Redmine, отличия Python Textile от встроенного форматтера Redmine.
+
+### 4\. Textile + html2text
+
+[GitHub — html2text](https://github.com/Alir3z4/html2text?utm_source=chatgpt.com)
+
+Альтернативный вариант преобразования через HTML.
+
+```bash
+pip install textile html2text
+```
+
+```python
+import textile
+import html2text
+
+html = textile.textile(textile_text)
+
+converter = html2text.HTML2Text()
+converter.body_width = 0
+converter.ignore_links = False
+converter.ignore_images = False
+
+markdown = converter.handle(html)
+```
+
+В целом аналогично предыдущему варианту, но используется другая библиотека преобразования HTML.
+
+Стоит протестировать для сравнения качества обработки таблиц, списков, ссылок и изображений.
+
+### 5\. Redmine REST API + Python
+
+[Python Redmine — GitHub](https://github.com/maxtepkeev/python-redmine?utm_source=chatgpt.com)
+
+Здесь используется собственный механизм Redmine для получения исходных данных.
+
+Для конвертации можно задействовать:
+
+* Reformat Microservice;
+
+* Pypandoc;
+
+* Markdownify.
+
+Python-redmine позволяет работать с задачами и Wiki через REST API.
+
+Однако обновление через API может создавать новые версии Wiki, изменять даты и историю записей. Кроме того, через API нельзя полноценно обработать все исторические данные.
+
+Для миграции всей базы этот вариант менее предпочтителен, чем непосредственная работа с БД.
+
+### 6\. Собственный Python-конвертер на основе правил Reformat
+
+Разработка специализированного конвертера для Redmine на Python с использованием:
+
+| Библиотека     | Назначение                          |
+| -------------- | ----------------------------------- |
+| pypandoc       | Основное преобразование             |
+| re             | Обработка специфического синтаксиса |
+| BeautifulSoup4 | Обработка HTML                      |
+| markdownify    | Дополнительная конвертация          |
+| SQLAlchemy     | Работа с базой                      |
+| PyMySQL        | Подключение к MySQL                 |
+| psycopg        | Подключение к PostgreSQL            |
+| pytest         | Тестирование преобразований         |
+
+Отдельно потребуется обработать следующие конструкции:
+
+| Textile / Redmine | Целевой Markdown |
+| ----------------- | ---------------- |
+| h1. Заголовок     | # Заголовок      |
+| *жирный*          | **жирный**       |
+| _курсив_          | *курсив*         |
+| @code@            | `code`           |
+| [[Wiki page]]     | Сохранить        |
+| #123              | Сохранить        |
+| {{toc}}           | Сохранить        |
+| {{include(Page)}} | Сохранить        |
+| !image.png!       | ![](image.png)   |
+| Textile-таблицы   | GFM-таблицы      |
+
+Специфические конструкции можно временно заменять защищёнными маркерами перед передачей текста в Pandoc, а затем восстанавливать.
+
+### Какие таблицы обрабатывать через Python
+
+Для стандартной структуры Redmine:
+
+| Таблица               | Поля                                                  |
+| --------------------- | ----------------------------------------------------- |
+| wiki_contents         | text                                                  |
+| wiki_content_versions | Историческое содержимое Wiki                          |
+| issues                | description                                           |
+| journals              | notes                                                 |
+| journal_details       | История изменения форматируемых полей                 |
+| projects              | description                                           |
+| documents             | description                                           |
+| news                  | description, summary                                  |
+| messages              | content                                               |
+| comments              | comments                                              |
+| versions              | description, wiki_page_title — анализировать отдельно |
+| custom_values         | value — только форматируемые поля                     |
+
+Важно: история Wiki может содержать сжатые данные, а не обычный текст. Нельзя просто применить конвертер ко всем перечисленным полям без проверки их назначения, формата и структуры.
+
+### Итоговое сравнение
+
+| Вариант                              | Специализация Redmine   | Сложность внедрения | Приоритет |
+| ------------------------------------ | ----------------------- | ------------------- | --------- |
+| Python + Reformat Microservice       | Высокая                 | Средняя             | 1         |
+| Python + Pypandoc + правила Reformat | Высокая после адаптации | Высокая             | 2         |
+| Python + Textile + Markdownify       | Низкая                  | Средняя             | 3         |
+| Python + Textile + html2text         | Низкая                  | Средняя             | 4         |
+| Python + обычный Pypandoc            | Низкая                  | Низкая              | 5         |
+| Python + REST API                    | Работа с Redmine        | Средняя             | 6         |
+
+Для нашего проекта я бы подробно исследовала первые три варианта. Особенно Reformat Microservice — он позволяет совместить управление миграцией на Python с уже разработанной логикой преобразования разметки Redmine.
+
+Готового полноценного Python-конвертера, специально разработанного для массовой миграции Textile → CommonMark всей базы Redmine, в найденных материалах не обнаружено. Представленные Python-схемы пока не проверены на вашем дампе.
